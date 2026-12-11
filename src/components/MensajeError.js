@@ -1,12 +1,12 @@
-// Caja de error con el mensaje y un botón «Reintentar».
-// La usan Inicio, Historial y la pantalla de compra cuando no se pudieron cargar los datos
-// (por ejemplo, sin señal): así el usuario puede volver a intentarlo sin salir de la pantalla.
-
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icono from './Icono';
-import { colores, espaciado, fuentes, radios, tipografia } from '../theme';
+import { useEstilos, useTema } from '../context/ThemeContext';
+import { espaciado, fuentes, radios, tipografia } from '../theme';
 
 export default function MensajeError({ mensaje, alReintentar }) {
+  const { colores } = useTema();
+  const estilos = useEstilos(crearEstilos);
+
   return (
     <View style={estilos.caja}>
       <Icono nombre="alert-circle" tamano={18} color={colores.error} />
@@ -21,29 +21,30 @@ export default function MensajeError({ mensaje, alReintentar }) {
   );
 }
 
-const estilos = StyleSheet.create({
-  caja: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: espaciado.sm,
-    paddingHorizontal: espaciado.lg,
-    paddingVertical: espaciado.md,
-    borderRadius: radios.campo,
-    backgroundColor: colores.errorSuave,
-  },
-  texto: {
-    flex: 1,
-    ...tipografia.pequeno,
-    color: colores.error,
-  },
-  boton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  textoBoton: {
-    ...tipografia.pequeno,
-    fontFamily: fuentes.semibold,
-    color: colores.error,
-  },
-});
+const crearEstilos = (colores) =>
+  StyleSheet.create({
+    caja: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: espaciado.sm,
+      paddingHorizontal: espaciado.lg,
+      paddingVertical: espaciado.md,
+      borderRadius: radios.campo,
+      backgroundColor: colores.errorSuave,
+    },
+    texto: {
+      flex: 1,
+      ...tipografia.pequeno,
+      color: colores.error,
+    },
+    boton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+    },
+    textoBoton: {
+      ...tipografia.pequeno,
+      fontFamily: fuentes.semibold,
+      color: colores.error,
+    },
+  });

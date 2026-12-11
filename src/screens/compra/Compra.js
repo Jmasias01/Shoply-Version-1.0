@@ -1,8 +1,3 @@
-// Pantalla de compra: total, lista de productos y botones «Cámara» y «Manual».
-// Es la misma pantalla para la compra en curso y para el detalle de una compra finalizada;
-// recibe el `id` de la compra y cambia solo la cabecera («Finalizar» o la etiqueta «Finalizada»).
-// La flecha atrás nunca finaliza la compra: solo vuelve a la pantalla de origen.
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,34 +8,34 @@ import BotonAtras from '../../components/BotonAtras';
 import DialogoConfirmacion from '../../components/DialogoConfirmacion';
 import EstadoVacio from '../../components/EstadoVacio';
 import FilaProducto from '../../components/FilaProducto';
+import HojaOpciones from '../../components/HojaOpciones';
 import Icono from '../../components/Icono';
 import MensajeError from '../../components/MensajeError';
-import MenuFlotante from '../../components/MenuFlotante';
 import TarjetaAcento from '../../components/TarjetaAcento';
+import { useEstilos, useTema } from '../../context/ThemeContext';
 import { descartarCompra, finalizarCompra, obtenerCompra } from '../../services/comprasService';
 import { borrarProducto } from '../../services/productosService';
 import { calcularTotal } from '../../utils/calculos';
 import { formatearCantidadProductos, formatearFecha, formatearMonto } from '../../utils/formato';
-import { colores, espaciado, opacidadTextoSobreAcento, radios, tipografia } from '../../theme';
+import { espaciado, medidas, opacidadTextoSobreAcento, radios, sombras, tipografia } from '../../theme';
 
-// Alto de la barra inferior sin el área segura (14 + 56 + 10 + 1 de borde).
 const ALTO_BARRA_INFERIOR = 81;
 const DURACION_AVISO_MS = 2500;
 
 export default function Compra({ navigation, route }) {
   const { id } = route.params;
   const margenes = useSafeAreaInsets();
+  const { colores } = useTema();
+  const estilos = useEstilos(crearEstilos);
 
   const [compra, setCompra] = useState(null);
   const [productos, setProductos] = useState([]);
   const [error, setError] = useState(null);
 
-  // Menús (⋯): guardan la posición del botón tocado para abrir el menú junto a él.
-  const [menuProducto, setMenuProducto] = useState(null); // { producto, ancla }
-  const [anclaMenuCabecera, setAnclaMenuCabecera] = useState(null);
-  const refBotonMenu = useRef(null);
+  const [productoMenu, setProductoMenu] = useState(null);
+  const [productoABorrar, setProductoABorrar] = useState(null);
+  const [menuCabeceraAbierto, setMenuCabeceraAbierto] = useState(false);
 
-  // Diálogo abierto: 'finalizar', 'vacia' (finalizar sin productos) o 'descartar'.
   const [dialogo, setDialogo] = useState(null);
   const [procesando, setProcesando] = useState(false);
 
@@ -53,7 +48,6 @@ export default function Compra({ navigation, route }) {
       setError(errorAlCargar);
       return;
     }
-    // Si la compra ya no existe (por ejemplo, se descartó en otro teléfono), se vuelve atrás.
     if (!datos) {
       navigation.goBack();
       return;
@@ -63,15 +57,20 @@ export default function Compra({ navigation, route }) {
     setProductos(datos.trip_items);
   }
 
-  // Se recarga al entrar y al volver del formulario o de «Cambiar tienda».
   useFocusEffect(
     useCallback(() => {
       cargarCompra();
     }, [id])
   );
 
-  // Al salir de la pantalla se cancela el temporizador del aviso, si quedaba uno.
   useEffect(() => () => clearTimeout(refTemporizador.current), []);
+
+  useEffect(() => {
+    if (route.params?.aviso) {
+      mostrarAviso(route.params.aviso);
+      navigation.setParams({ aviso: undefined, avisoId: undefined });
+    }
+  }, [route.params?.avisoId]);
 
   function mostrarAviso(texto) {
     clearTimeout(refTemporizador.current);
@@ -79,30 +78,26 @@ export default function Compra({ navigation, route }) {
     refTemporizador.current = setTimeout(() => setAviso(null), DURACION_AVISO_MS);
   }
 
-  function abrirMenuCabecera() {
-    refBotonMenu.current?.measureInWindow((x, y, ancho, alto) => {
-      setAnclaMenuCabecera({ x, y, ancho, alto });
-    });
-  }
-
-  // «Borrar» del menú: se borra de inmediato, sin diálogo, porque el menú ya fue el paso previo.
-  // El producto desaparece al instante de la lista; si falla, vuelve a aparecer.
-  async function borrar(producto) {
-    const anteriores = productos;
-    setProductos(productos.filter((p) => p.id !== producto.id));
-    const { error: errorAlBorrar } = await borrarProducto(producto.id);
-    if (errorAlBorrar) {
-      setProductos(anteriores);
-      mostrarAviso(errorAlBorrar);
+  async function confirmarBorradoProducto() {
+    if (!productoABorrar) {
+      return;
     }
+    const objetivo = productoABorrar;
+    setProcesando(true);
+    const { error: errorAlBorrar } = await borrarProducto(objetivo.id);
+    setProcesando(false);
+    setProductoABorrar(null);
+    if (errorAlBorrar) {
+      mostrarAviso(errorAlBorrar);
+      return;
+    }
+    setProductos((actuales) => actuales.filter((p) => p.id !== objetivo.id));
   }
 
-  // Finalizar con productos pide confirmación; sin productos ofrece descartar.
   function pulsarFinalizar() {
     setDialogo(productos.length > 0 ? 'finalizar' : 'vacia');
   }
 
-  // Ejecuta finalizar o descartar y vuelve a Inicio. Si falla, cierra el diálogo y avisa.
   async function ejecutarYVolverAInicio(accion) {
     setProcesando(true);
     const { error: errorAccion } = await accion(id);
@@ -112,16 +107,26 @@ export default function Compra({ navigation, route }) {
       mostrarAviso(errorAccion);
       return;
     }
-    // popTo vuelve a las pestañas (quitando esta pantalla) y abre la pestaña Inicio.
     navigation.popTo('Principal', { screen: 'Inicio' });
   }
 
   const total = calcularTotal(productos);
   const finalizada = compra?.estado === 'finalizado';
+  const limiteGasto = Number(compra?.limite_gasto) > 0 ? Number(compra.limite_gasto) : null;
+  const excesoLimite = limiteGasto != null && total > limiteGasto ? Math.round((total - limiteGasto) * 100) / 100 : 0;
+  const restanteLimite =
+    limiteGasto != null && total <= limiteGasto ? Math.round((limiteGasto - total) * 100) / 100 : 0;
+  const progresoLimite = limiteGasto != null ? Math.min(1, total / limiteGasto) : 0;
   const altoBarra = ALTO_BARRA_INFERIOR + margenes.bottom;
 
-  // Mientras llega la compra por primera vez se muestra un indicador (o el error).
-  // Siempre con el botón atrás, para que el usuario nunca quede atrapado en esta pantalla.
+  function abrirLimite() {
+    navigation.navigate('LimiteCompra', {
+      idCompra: id,
+      limiteActual: limiteGasto,
+      totalActual: total,
+    });
+  }
+
   if (!compra) {
     return (
       <SafeAreaView style={estilos.pantalla} edges={['top']}>
@@ -141,7 +146,6 @@ export default function Compra({ navigation, route }) {
 
   return (
     <SafeAreaView style={estilos.pantalla} edges={['top']}>
-      {/* Cabecera: atrás, tienda y fecha, menú (⋯) y «Finalizar» (o «Finalizada»). */}
       <View style={estilos.cabecera}>
         <BotonAtras alPresionar={() => navigation.goBack()} />
         <View style={estilos.tiendaYFecha}>
@@ -150,7 +154,11 @@ export default function Compra({ navigation, route }) {
           </Text>
           <Text style={estilos.fecha}>{formatearFecha(compra.fecha)}</Text>
         </View>
-        <Pressable ref={refBotonMenu} onPress={abrirMenuCabecera} accessibilityLabel="Opciones de la compra" style={estilos.botonMenu}>
+        <Pressable
+          onPress={() => setMenuCabeceraAbierto(true)}
+          accessibilityLabel="Opciones de la compra"
+          style={({ pressed }) => [estilos.botonMenu, pressed && estilos.presionado]}
+        >
           <Icono nombre="ellipsis" />
         </Pressable>
         {finalizada ? (
@@ -167,13 +175,40 @@ export default function Compra({ navigation, route }) {
 
       <ScrollView contentContainerStyle={estilos.contenido}>
         <TarjetaAcento variante="compacta" style={estilos.tarjetaTotal}>
-          <View style={estilos.textosTotal}>
-            <Text style={estilos.etiquetaTotal}>Total de la compra</Text>
-            <Text style={estilos.montoTotal}>{formatearMonto(total)}</Text>
+          <View style={estilos.filaTotal}>
+            <View style={estilos.textosTotal}>
+              <Text style={estilos.etiquetaTotal}>Total de la compra</Text>
+              <Text style={estilos.montoTotal}>{formatearMonto(total)}</Text>
+            </View>
+            <View style={estilos.cantidad}>
+              <Text style={estilos.textoCantidad}>{formatearCantidadProductos(productos.length)}</Text>
+            </View>
           </View>
-          <View style={estilos.cantidad}>
-            <Text style={estilos.textoCantidad}>{formatearCantidadProductos(productos.length)}</Text>
-          </View>
+
+          {limiteGasto != null ? (
+            <Pressable
+              onPress={abrirLimite}
+              accessibilityLabel="Editar límite de gasto"
+              style={({ pressed }) => [estilos.bloqueLimite, pressed && estilos.presionado]}
+            >
+              <View style={estilos.rielLimite}>
+                <View style={[estilos.progresoLimite, { width: `${Math.round(progresoLimite * 100)}%` }]} />
+              </View>
+              <View style={estilos.filaLimite}>
+                <Text style={estilos.textoLimite}>Límite {formatearMonto(limiteGasto)}</Text>
+                {excesoLimite > 0 ? (
+                  <View style={estilos.pildoraExcedido}>
+                    <Icono nombre="triangle-alert" tamano={13} color={colores.acento} />
+                    <Text style={estilos.textoExcedido}>+{formatearMonto(excesoLimite)}</Text>
+                  </View>
+                ) : (
+                  <Text style={estilos.textoLimiteFuerte}>
+                    {restanteLimite === 0 ? 'Límite alcanzado' : `Quedan ${formatearMonto(restanteLimite)}`}
+                  </Text>
+                )}
+              </View>
+            </Pressable>
+          ) : null}
         </TarjetaAcento>
 
         {error ? <MensajeError mensaje={error} alReintentar={cargarCompra} /> : null}
@@ -182,7 +217,7 @@ export default function Compra({ navigation, route }) {
           <EstadoVacio
             icono="shopping-bag"
             titulo="Aún no agregas productos"
-            subtitulo="Usa la cámara o añádelo manualmente."
+            subtitulo="Escanea un código de barras, dicta por voz o añádelo manualmente."
             style={estilos.vacia}
           />
         ) : (
@@ -199,8 +234,8 @@ export default function Compra({ navigation, route }) {
                     nombre={producto.nombre}
                     cantidad={producto.cantidad}
                     precio={producto.precio_unitario}
-                    menuAbierto={menuProducto?.producto.id === producto.id}
-                    alAbrirMenu={(ancla) => setMenuProducto({ producto, ancla })}
+                    menuAbierto={productoMenu?.id === producto.id}
+                    alAbrirMenu={() => setProductoMenu(producto)}
                   />
                 </View>
               ))}
@@ -209,51 +244,84 @@ export default function Compra({ navigation, route }) {
         )}
       </ScrollView>
 
-      {/* Barra inferior fija: «Cámara» (leer la etiqueta con IA) y «Manual». */}
       <View style={[estilos.barraInferior, { paddingBottom: Math.max(margenes.bottom, 10) }]}>
         <BotonAccion
-          texto="Cámara"
-          icono="camera"
-          alPresionar={() => navigation.navigate('Camara', { idCompra: id })}
+          texto="Escanear"
+          icono="scan-barcode"
+          estilo="secundario"
+          alPresionar={() =>
+            navigation.navigate('Camara', {
+              idCompra: id,
+              tienda: compra.tienda,
+              totalActual: total,
+              limiteGasto,
+            })
+          }
         />
+        <Pressable
+          onPress={() => navigation.navigate('Voz', { idCompra: id, totalActual: total, limiteGasto })}
+          accessibilityRole="button"
+          accessibilityLabel="Dictar producto por voz"
+          style={({ pressed }) => [estilos.botonVoz, pressed && estilos.presionado]}
+        >
+          <Icono nombre="mic" tamano={24} color={colores.textoSobreAcento} />
+        </Pressable>
         <BotonAccion
           texto="Manual"
           icono="pencil"
           estilo="secundario"
-          alPresionar={() => navigation.navigate('FormularioProducto', { idCompra: id })}
+          alPresionar={() =>
+            navigation.navigate('FormularioProducto', { idCompra: id, totalActual: total, limiteGasto })
+          }
         />
       </View>
 
       <AvisoBreve mensaje={aviso} distanciaInferior={altoBarra + espaciado.md} />
 
-      {/* Menú (⋯) de un producto. */}
-      <MenuFlotante
-        ancla={menuProducto?.ancla}
-        espacioInferior={altoBarra}
-        alCerrar={() => setMenuProducto(null)}
-        opciones={[
-          {
-            texto: 'Editar',
-            icono: 'pencil',
-            alPresionar: () =>
-              navigation.navigate('FormularioProducto', { idCompra: id, producto: menuProducto.producto }),
-          },
-          { texto: 'Borrar', icono: 'trash', peligro: true, alPresionar: () => borrar(menuProducto.producto) },
-        ]}
+      <HojaOpciones
+        visible={Boolean(productoMenu)}
+        titulo={productoMenu?.nombre ?? 'Opciones del producto'}
+        alCerrar={() => setProductoMenu(null)}
+        opciones={
+          productoMenu
+            ? [
+                {
+                  texto: 'Editar',
+                  icono: 'pencil',
+                  alPresionar: () =>
+                    navigation.navigate('FormularioProducto', {
+                      idCompra: id,
+                      producto: productoMenu,
+                      totalActual: total,
+                      limiteGasto,
+                    }),
+                },
+                {
+                  texto: 'Borrar',
+                  icono: 'trash',
+                  peligro: true,
+                  alPresionar: () => setProductoABorrar(productoMenu),
+                },
+              ]
+            : []
+        }
       />
 
-      {/* Menú (⋯) de la cabecera: no tiene diseño en Figma; sigue el estilo del menú de producto. */}
-      <MenuFlotante
-        ancla={anclaMenuCabecera}
-        espacioInferior={altoBarra}
-        alCerrar={() => setAnclaMenuCabecera(null)}
+      <HojaOpciones
+        visible={menuCabeceraAbierto}
+        alCerrar={() => setMenuCabeceraAbierto(false)}
         opciones={[
           {
             texto: 'Cambiar tienda',
             icono: 'store',
             alPresionar: () => navigation.navigate('CambiarTienda', { idCompra: id, tiendaActual: compra.tienda }),
           },
-          { texto: 'Descartar compra', icono: 'trash', peligro: true, alPresionar: () => setDialogo('descartar') },
+          {
+            texto: limiteGasto != null ? 'Modificar límite' : 'Añadir límite',
+            icono: 'wallet',
+            alPresionar: abrirLimite,
+          },
+          { texto: 'Eliminar compra', icono: 'trash', peligro: true, alPresionar: () => setDialogo('descartar') },
         ]}
       />
 
@@ -275,9 +343,9 @@ export default function Compra({ navigation, route }) {
         tipo="peligro"
         icono="trash"
         titulo="Compra sin productos"
-        mensaje="No agregaste productos. ¿Quieres descartar esta compra?"
+        mensaje="No agregaste productos. ¿Quieres eliminar esta compra?"
         textoCancelar="Volver"
-        textoConfirmar="Descartar"
+        textoConfirmar="Eliminar"
         cargando={procesando}
         alCancelar={() => setDialogo(null)}
         alConfirmar={() => ejecutarYVolverAInicio(descartarCompra)}
@@ -287,19 +355,32 @@ export default function Compra({ navigation, route }) {
         visible={dialogo === 'descartar'}
         tipo="peligro"
         icono="trash"
-        titulo="¿Descartar compra?"
+        titulo="¿Eliminar compra?"
         mensaje="Se eliminará esta compra y todos sus productos."
         textoCancelar="Cancelar"
-        textoConfirmar="Descartar"
+        textoConfirmar="Eliminar"
         cargando={procesando}
         alCancelar={() => setDialogo(null)}
         alConfirmar={() => ejecutarYVolverAInicio(descartarCompra)}
+      />
+
+      <DialogoConfirmacion
+        visible={Boolean(productoABorrar)}
+        tipo="peligro"
+        icono="trash"
+        titulo="¿Eliminar producto?"
+        mensaje="Se eliminará el producto de esta compra."
+        textoCancelar="Cancelar"
+        textoConfirmar="Eliminar"
+        cargando={procesando}
+        alCancelar={() => setProductoABorrar(null)}
+        alConfirmar={confirmarBorradoProducto}
       />
     </SafeAreaView>
   );
 }
 
-const estilos = StyleSheet.create({
+const crearEstilos = (colores) => StyleSheet.create({
   pantalla: {
     flex: 1,
     backgroundColor: colores.fondo,
@@ -365,7 +446,6 @@ const estilos = StyleSheet.create({
     color: colores.textoSecundario,
   },
   contenido: {
-    // flexGrow permite que la lista vacía se centre en el espacio libre.
     flexGrow: 1,
     gap: espaciado.entreCampos,
     paddingTop: espaciado.md,
@@ -373,10 +453,13 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espaciado.margenLateral,
   },
   tarjetaTotal: {
+    gap: 14,
+    padding: espaciado.entreCampos,
+  },
+  filaTotal: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: espaciado.entreCampos,
   },
   textosTotal: {
     gap: 2,
@@ -399,6 +482,51 @@ const estilos = StyleSheet.create({
   textoCantidad: {
     ...tipografia.pestana,
     color: colores.textoSobreAcento,
+  },
+  bloqueLimite: {
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: colores.etiquetaSobreAcento,
+  },
+  rielLimite: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colores.etiquetaSobreAcento,
+    overflow: 'hidden',
+  },
+  progresoLimite: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: colores.textoSobreAcento,
+  },
+  filaLimite: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: espaciado.sm,
+  },
+  textoLimite: {
+    ...tipografia.pequeno,
+    color: colores.textoSobreAcento,
+    opacity: opacidadTextoSobreAcento,
+  },
+  textoLimiteFuerte: {
+    ...tipografia.pestana,
+    color: colores.textoSobreAcento,
+  },
+  pildoraExcedido: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 12,
+    backgroundColor: colores.textoSobreAcento,
+  },
+  textoExcedido: {
+    ...tipografia.pestana,
+    color: colores.acento,
   },
   vacia: {
     flex: 1,
@@ -432,11 +560,21 @@ const estilos = StyleSheet.create({
   },
   barraInferior: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: espaciado.md,
     paddingTop: 14,
     paddingHorizontal: espaciado.margenLateral,
     borderTopWidth: 1,
     borderTopColor: colores.borde,
     backgroundColor: colores.fondo,
+  },
+  botonVoz: {
+    width: medidas.alturaBoton,
+    height: medidas.alturaBoton,
+    borderRadius: medidas.alturaBoton / 2,
+    backgroundColor: colores.acento,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...sombras.acentoSutil,
   },
 });

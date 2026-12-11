@@ -93,7 +93,46 @@ Escanea el código QR con Expo Go (Android) o con la cámara (iOS). La opción `
 | «No se pudo leer la etiqueta» | Revisa que exista el secreto `GEMINI_API_KEY` y que la función esté desplegada; mira sus *Logs*. |
 | «Se alcanzó el límite de lecturas» | Se agotó la cuota gratuita de Gemini. Espera un rato o agrega el producto con «Manual». |
 
-### Qué crea `schema.sql`
+## Generar el APK para Android
+
+Un APK es la app instalada en el teléfono como cualquier otra: no necesita Expo Go ni `npx expo start`. Funciona en **Android 7 o superior** y necesita internet para Supabase y Gemini. Se compila en la nube con **EAS Build** (servicio de Expo, plan gratuito); el perfil `apk` ya está configurado en [`eas.json`](eas.json).
+
+**La primera vez:**
+
+1. Crea una cuenta gratuita en [expo.dev](https://expo.dev).
+2. Inicia sesión en la terminal, dentro de la carpeta del proyecto:
+
+```bash
+npx eas-cli@latest login
+```
+
+3. Vincula el proyecto con tu cuenta (agrega su identificador a `app.json`):
+
+```bash
+npx eas-cli@latest init
+```
+
+4. Guarda en Expo las dos variables del `.env`. EAS compila en la nube y **no lee tu `.env`** (está en `.gitignore`). Reemplaza los valores por los de tu `.env`:
+
+```bash
+npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_URL --value https://xxxx.supabase.co --environment preview --visibility plaintext
+```
+
+```bash
+npx eas-cli@latest env:set --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value sb_publishable_xxxx --environment preview --visibility plaintext
+```
+
+**Cada vez que quieras un APK nuevo:**
+
+```bash
+npx eas-cli@latest build -p android --profile apk
+```
+
+- La primera vez pregunta si genera una clave de firma (*keystore*): responde **Yes**; EAS la guarda por ti.
+- Tarda varios minutos. Al terminar muestra un enlace y un código QR: ábrelo en el teléfono Android, descarga el APK e instálalo (Android pedirá permitir la instalación desde esa app o navegador).
+- Si vuelves a compilar después de cambiar el código, sube `versionCode` en `app.json` (1 → 2 → 3…) para poder instalar la nueva versión encima de la anterior.
+
+## Qué crea `schema.sql`
 
 | Elemento | Para qué |
 |---|---|
@@ -110,6 +149,7 @@ Escanea el código QR con Expo Go (Android) o con la cámara (iOS). La opción `
 Shoply-Version-1.0/
   App.js                  # punto de entrada: fuentes, AuthProvider y navegación
   app.json                # configuración de Expo
+  eas.json                # perfil «apk» para compilar el APK con EAS Build
   .env.example            # nombres de las variables de entorno (sin valores)
   supabase/
     schema.sql            # tablas, RLS, restricciones, perfil automático y borrado anual

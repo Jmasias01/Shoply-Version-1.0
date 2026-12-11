@@ -10,12 +10,18 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.jmasias01.shoply",
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#D92D20",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA"
+      ],
+      "softwareKeyboardLayoutMode": "resize"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -35,11 +41,25 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Shoply usa la cámara para leer las etiquetas de precio del supermercado.",
+          "cameraPermission": "Shoply usa la cámara para escanear los códigos de barras de los productos.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
-      ]
-    ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Shoply usa el micrófono para dictar productos por voz.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-asset"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "6d230365-40c0-4b87-aa15-1f666e5b8985"
+      }
+    },
+    "owner": "jmb01"
   }
 }

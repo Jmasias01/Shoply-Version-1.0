@@ -1,11 +1,10 @@
-// Pantalla de espera con un indicador centrado.
-// App.js la muestra mientras se cargan las fuentes Plus Jakarta Sans,
-// para que ningún texto aparezca primero con la fuente del sistema.
-
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { colores } from '../theme';
+import { useEstilos, useTema } from '../context/ThemeContext';
 
 export default function PantallaCarga() {
+  const { colores } = useTema();
+  const estilos = useEstilos(crearEstilos);
+
   return (
     <View style={estilos.contenedor}>
       <ActivityIndicator size="large" color={colores.acento} />
@@ -13,11 +12,12 @@ export default function PantallaCarga() {
   );
 }
 
-const estilos = StyleSheet.create({
-  contenedor: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colores.fondo,
-  },
-});
+const crearEstilos = (colores) =>
+  StyleSheet.create({
+    contenedor: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colores.fondo,
+    },
+  });

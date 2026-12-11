@@ -1,25 +1,22 @@
-// Pantalla «Iniciar sesión»: correo y contraseña.
-// Es la primera pantalla cuando no hay sesión. Valida los campos antes de llamar a Supabase
-// y muestra los errores bajo cada campo (estado «Iniciar sesión – error» del Figma).
-
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import CampoTexto from '../../components/CampoTexto';
 import DisenoAuth from '../../components/DisenoAuth';
 import LogoMarca from '../../components/LogoMarca';
 import { useAuth } from '../../context/AuthContext';
-import { validarCorreo } from '../../utils/validaciones';
-import { colores, espaciado, tipografia } from '../../theme';
+import { useEstilos } from '../../context/ThemeContext';
+import { LIMITES, validarCorreo } from '../../utils/validaciones';
+import { espaciado, tipografia } from '../../theme';
 
 export default function IniciarSesion({ navigation }) {
   const { iniciarSesion } = useAuth();
+  const estilos = useEstilos(crearEstilos);
 
   const [correo, setCorreo] = useState('');
   const [contrasena, setContrasena] = useState('');
   const [errores, setErrores] = useState({});
   const [cargando, setCargando] = useState(false);
 
-  // Al escribir en un campo se borra su error: el usuario ya lo está corrigiendo.
   function cambiarCorreo(texto) {
     setCorreo(texto);
     setErrores({ ...errores, correo: null });
@@ -31,10 +28,8 @@ export default function IniciarSesion({ navigation }) {
   }
 
   async function enviar() {
-    // 1. Validaciones simples en la app, para no llamar a Supabase con datos incompletos.
     const erroresLocales = {
       correo: validarCorreo(correo),
-      // Al iniciar sesión solo se exige que no esté vacía; el mínimo de 6 se pide al registrarse.
       contrasena: contrasena ? null : 'Este campo es obligatorio',
     };
     if (erroresLocales.correo || erroresLocales.contrasena) {
@@ -42,13 +37,10 @@ export default function IniciarSesion({ navigation }) {
       return;
     }
 
-    // 2. Llamada a Supabase. Si sale bien, AuthContext detecta la sesión
-    //    y la navegación cambia sola a las pestañas.
     setCargando(true);
     const { error } = await iniciarSesion(correo, contrasena);
     setCargando(false);
 
-    // El error de Supabase («Correo o contraseña incorrectos», sin conexión...) va bajo la contraseña.
     if (error) {
       setErrores({ correo: null, contrasena: error });
     }
@@ -75,11 +67,12 @@ export default function IniciarSesion({ navigation }) {
         <View style={estilos.formulario}>
           <CampoTexto
             etiqueta="Correo electrónico"
-            placeholder="tucorreo@ejemplo.com"
+            placeholder="Ingresa tu correo"
             icono="mail"
             valor={correo}
             alCambiar={cambiarCorreo}
             error={errores.correo}
+            maxLength={LIMITES.correoMaximo}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -94,6 +87,7 @@ export default function IniciarSesion({ navigation }) {
             valor={contrasena}
             alCambiar={cambiarContrasena}
             error={errores.contrasena}
+            maxLength={LIMITES.contrasenaMaxima}
             autoCapitalize="none"
             autoComplete="current-password"
             textContentType="password"
@@ -105,25 +99,26 @@ export default function IniciarSesion({ navigation }) {
   );
 }
 
-const estilos = StyleSheet.create({
-  superior: {
-    gap: 36,
-  },
-  encabezado: {
-    gap: 28,
-  },
-  textos: {
-    gap: espaciado.sm,
-  },
-  titulo: {
-    ...tipografia.h1,
-    color: colores.texto,
-  },
-  subtitulo: {
-    ...tipografia.cuerpo,
-    color: colores.textoSecundario,
-  },
-  formulario: {
-    gap: espaciado.entreCampos,
-  },
-});
+const crearEstilos = (colores) =>
+  StyleSheet.create({
+    superior: {
+      gap: 36,
+    },
+    encabezado: {
+      gap: 28,
+    },
+    textos: {
+      gap: espaciado.sm,
+    },
+    titulo: {
+      ...tipografia.h1,
+      color: colores.texto,
+    },
+    subtitulo: {
+      ...tipografia.cuerpo,
+      color: colores.textoSecundario,
+    },
+    formulario: {
+      gap: espaciado.entreCampos,
+    },
+  });

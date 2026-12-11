@@ -1,27 +1,21 @@
-// Formulario de producto (hoja inferior sobre la compra): agregar o editar un producto.
-// Se abre desde «Manual», desde «Editar» del menú (⋯) o desde la cámara, con los datos
-// leídos por la IA (los campos leídos se marcan con (✦) y los que faltan, en rojo).
-// Solo guarda en Supabase al pulsar el botón principal; (X) cierra sin guardar.
-// Todos los avisos y errores van en el mensaje inferior, para que la hoja no cambie de alto.
-
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import BotonPrimario from '../../components/BotonPrimario';
 import CampoTexto from '../../components/CampoTexto';
+import DialogoConfirmacion from '../../components/DialogoConfirmacion';
 import FondoDesenfocado from '../../components/FondoDesenfocado';
 import Icono from '../../components/Icono';
 import SelectorCantidad from '../../components/SelectorCantidad';
+import { useEstilos, useTema } from '../../context/ThemeContext';
 import { agregarProducto, editarProducto } from '../../services/productosService';
-import { calcularSubtotal } from '../../utils/calculos';
+import { calcularSubtotal, evaluarLimiteGasto } from '../../utils/calculos';
 import { formatearMonto } from '../../utils/formato';
 import { LIMITES, convertirPrecio, esProductoValido, validarPrecio } from '../../utils/validaciones';
-import { colores, espaciado, radios, sombras, tipografia } from '../../theme';
+import { espaciado, radios, sombras, tipografia } from '../../theme';
 
 const ERROR_AL_GUARDAR = 'No se pudo guardar · revisa tu conexión';
 
-// Estado inicial de un campo que viene de la cámara:
-// «ia» si la IA lo leyó, «error» si no pudo leerlo y «normal» si no hubo escaneo.
 function estadoInicial(escaneo, dato) {
   if (!escaneo) {
     return 'normal';
@@ -29,28 +23,47 @@ function estadoInicial(escaneo, dato) {
   return dato == null ? 'error' : 'ia';
 }
 
-// Mensaje del escaneo según qué campos leyó la IA; null si ya no hay nada que avisar.
-function mensajeDeEscaneo(estadoNombre, estadoPrecio) {
+function mensajeDeEscaneo({ estadoNombre, estadoPrecio, escaneo }) {
+  const esVoz = escaneo?.fuente === 'voz';
+  const esCodigoBarras = escaneo?.fuente === 'codigo_barras';
+
   const faltaNombre = estadoNombre === 'error';
   const faltaPrecio = estadoPrecio === 'error';
   if (faltaNombre && faltaPrecio) {
-    return { texto: 'No se pudo leer la etiqueta. Ingrésala a mano.', tipo: 'error' };
+    return {
+      texto: esVoz
+        ? 'No se entendió el audio. Ingrésalo a mano.'
+        : 'No se pudo leer el producto. Ingrésalo a mano.',
+      tipo: 'error',
+    };
   }
   if (faltaPrecio) {
-    return { texto: 'No se pudo leer el precio. Ingrésalo.', tipo: 'error' };
+    return {
+      texto: esVoz ? 'No se entendió el precio. Ingrésalo.' : 'No se pudo leer el precio. Ingrésalo.',
+      tipo: 'error',
+    };
   }
   if (faltaNombre) {
-    return { texto: 'No se pudo leer el nombre. Ingrésalo.', tipo: 'error' };
+    return {
+      texto: esVoz ? 'No se entendió el nombre. Ingrésalo.' : 'No se pudo leer el nombre. Ingrésalo.',
+      tipo: 'error',
+    };
   }
   if (estadoNombre === 'ia' && estadoPrecio === 'ia') {
+    if (esCodigoBarras) {
+      return {
+        texto: escaneo.esPrecioTienda && escaneo.tienda
+          ? `Precio de ${escaneo.tienda} · código escaneado`
+          : 'Código escaneado · puedes ajustar el precio',
+        tipo: 'barras',
+      };
+    }
     return { texto: 'Leído con IA', tipo: 'ia' };
   }
   return null;
 }
 
-// Texto y tipo del mensaje inferior ('normal', 'error' o 'ia').
-// Va de lo más importante (un error al guardar) a lo menos importante (la ayuda).
-function elegirMensaje({ errorGuardado, nombre, modoEditar, valido, estadoNombre, estadoPrecio }) {
+function elegirMensaje({ errorGuardado, nombre, modoEditar, valido, estadoNombre, estadoPrecio, escaneo }) {
   if (errorGuardado) {
     return { texto: errorGuardado, tipo: 'error' };
   }
@@ -58,48 +71,69 @@ function elegirMensaje({ errorGuardado, nombre, modoEditar, valido, estadoNombre
     return { texto: 'Máximo 60 caracteres', tipo: 'normal' };
   }
   if (modoEditar) {
-    return { texto: 'El total se actualiza al guardar', tipo: 'normal' };
+    return null;
   }
-  const deEscaneo = mensajeDeEscaneo(estadoNombre, estadoPrecio);
+  const deEscaneo = mensajeDeEscaneo({ estadoNombre, estadoPrecio, escaneo });
   if (deEscaneo) {
     return deEscaneo;
   }
   return {
-    texto: valido ? 'Todo listo para agregar' : 'Completa nombre y precio para continuar',
+    texto: valido ? 'Todo listo para añadir' : 'Completa nombre y precio para continuar',
     tipo: 'normal',
   };
 }
 
-// Icono que acompaña al mensaje inferior según su tipo.
-const ICONO_MENSAJE = { error: 'alert-circle', ia: 'sparkles' };
-const COLOR_MENSAJE = { normal: colores.textoSecundario, error: colores.error, ia: colores.acento };
+const ICONO_MENSAJE = { error: 'alert-circle', ia: 'sparkles', barras: 'scan-barcode' };
+
+function obtenerColorMensaje(tipo, colores) {
+  if (tipo === 'error') {
+    return colores.error;
+  }
+  if (tipo === 'ia' || tipo === 'barras') {
+    return colores.acento;
+  }
+  return colores.textoSecundario;
+}
 
 export default function FormularioProducto({ navigation, route }) {
-  // `producto` solo llega al editar; `escaneo` ({ nombre, precio }) solo desde la cámara.
-  const { idCompra, producto, escaneo } = route.params;
+  const { idCompra, producto, escaneo, totalActual = 0, limiteGasto = null } = route.params;
+  const { colores } = useTema();
+  const estilos = useEstilos(crearEstilos);
   const modoEditar = Boolean(producto);
-  // Se guarda de dónde vino el producto: leído de la etiqueta o escrito a mano.
-  const origen = escaneo ? 'etiqueta' : 'manual';
+  const esCodigoBarras = escaneo?.fuente === 'codigo_barras';
+  const origen = esCodigoBarras ? 'etiqueta' : 'manual';
   const margenes = useSafeAreaInsets();
 
-  // Al editar, los campos empiezan con los datos del producto; desde la cámara, con lo leído.
   const nombreInicial = producto?.nombre ?? escaneo?.nombre ?? '';
   const precioInicial = producto?.precio_unitario ?? escaneo?.precio;
   const [nombre, setNombre] = useState(nombreInicial);
   const [precio, setPrecio] = useState(precioInicial != null ? Number(precioInicial).toFixed(2) : '');
   const [estadoNombre, setEstadoNombre] = useState(estadoInicial(escaneo, escaneo?.nombre));
   const [estadoPrecio, setEstadoPrecio] = useState(estadoInicial(escaneo, escaneo?.precio));
-  const [cantidad, setCantidad] = useState(producto?.cantidad ?? 1);
+  const [cantidad, setCantidad] = useState(producto?.cantidad ?? escaneo?.cantidad ?? 1);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardado, setErrorGuardado] = useState(null);
+  const [avisoLimite, setAvisoLimite] = useState(null);
+  const [tecladoVisible, setTecladoVisible] = useState(false);
+  const refPrecio = useRef(null);
+
+  useEffect(() => {
+    const eventoMostrar = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const eventoOcultar = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const alMostrar = Keyboard.addListener(eventoMostrar, () => setTecladoVisible(true));
+    const alOcultar = Keyboard.addListener(eventoOcultar, () => setTecladoVisible(false));
+    return () => {
+      alMostrar.remove();
+      alOcultar.remove();
+    };
+  }, []);
 
   const valido = esProductoValido({ nombre, precio, cantidad });
   const precioValido = validarPrecio(precio);
   const subtotal = precioValido ? calcularSubtotal(convertirPrecio(precio), cantidad) : 0;
-  const mensaje = elegirMensaje({ errorGuardado, nombre, modoEditar, valido, estadoNombre, estadoPrecio });
+  const subtotalAnterior = modoEditar ? calcularSubtotal(producto.precio_unitario, producto.cantidad) : 0;
+  const mensaje = elegirMensaje({ errorGuardado, nombre, modoEditar, valido, estadoNombre, estadoPrecio, escaneo });
 
-  // Si el usuario cambia algo después de un error, el error ya no aplica.
-  // Si cambia un campo leído (o no leído) por la IA, ese campo vuelve a su estado normal.
   function alCambiar(setValor, setEstado) {
     return (valor) => {
       setValor(valor);
@@ -111,99 +145,159 @@ export default function FormularioProducto({ navigation, route }) {
   async function guardar() {
     setGuardando(true);
     const datos = { nombre, precio, cantidad };
-    const { error } = modoEditar
-      ? await editarProducto(producto.id, datos)
+    const { datos: resultado, error } = modoEditar
+      ? await editarProducto(idCompra, producto.id, datos)
       : await agregarProducto(idCompra, datos, origen);
     setGuardando(false);
 
-    // Si falla, los datos escritos se conservan y se muestra el error abajo.
     if (error) {
+      setAvisoLimite(null);
       setErrorGuardado(ERROR_AL_GUARDAR);
       return;
     }
-    // Al volver, la pantalla de compra se recarga sola (useFocusEffect).
+
+    if (resultado?.combinado) {
+      navigation.popTo('Compra', {
+        id: idCompra,
+        aviso: `Cantidad actualizada a ${resultado.cantidadFinal}`,
+        avisoId: Date.now(),
+      });
+      return;
+    }
+
     navigation.goBack();
+  }
+
+  function intentarGuardar() {
+    const evaluacion = evaluarLimiteGasto({
+      limiteGasto,
+      totalActual,
+      subtotalAnterior,
+      subtotalNuevo: subtotal,
+    });
+
+    if (evaluacion.excede) {
+      Keyboard.dismiss();
+      setAvisoLimite(evaluacion);
+      return;
+    }
+
+    guardar();
   }
 
   const cerrar = () => navigation.goBack();
 
+  const rellenoInferior = tecladoVisible
+    ? espaciado.lg
+    : Math.max(margenes.bottom, espaciado.lg) + espaciado.lg;
+
   return (
     <FondoDesenfocado enModal={false} posicion="abajo" alCerrar={cerrar}>
-      <View style={[estilos.hoja, { paddingBottom: Math.max(margenes.bottom, espaciado.lg) + espaciado.lg }]}>
-        {/* 1. Asa */}
+      <View style={estilos.hoja}>
         <View style={estilos.asa} />
 
-        {/* 2. Encabezado: solo el título y la (X). */}
         <View style={estilos.encabezado}>
-          <Text style={estilos.titulo}>{modoEditar ? 'Editar producto' : 'Agregar producto'}</Text>
+          <Text style={estilos.titulo}>{modoEditar ? 'Editar producto' : 'Añadir producto'}</Text>
           <Pressable onPress={cerrar} hitSlop={8} accessibilityLabel="Cerrar" style={estilos.botonCerrar}>
             <Icono nombre="x" tamano={18} />
           </Pressable>
         </View>
 
-        {/* 3. Campos sin mensajes debajo y la cantidad con el subtotal. */}
-        <View style={estilos.campos}>
-          <CampoTexto
-            etiqueta="Nombre del producto"
-            placeholder="Ej. Leche Gloria 400 g"
-            icono="tag"
-            valor={nombre}
-            alCambiar={alCambiar(setNombre, setEstadoNombre)}
-            estado={estadoNombre}
-            maxLength={LIMITES.nombreMaximo}
-            autoCapitalize="sentences"
-          />
-          <CampoTexto
-            etiqueta="Precio unitario (S/)"
-            placeholder="0.00"
-            icono="banknote"
-            valor={precio}
-            alCambiar={alCambiar(setPrecio, setEstadoPrecio)}
-            estado={estadoPrecio}
-            keyboardType="decimal-pad"
-          />
+        <ScrollView
+          style={estilos.scroll}
+          contentContainerStyle={[estilos.cuerpo, { paddingBottom: rellenoInferior }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          bounces={false}
+        >
+          <View style={estilos.campos}>
+            <CampoTexto
+              etiqueta="Nombre del producto"
+              placeholder="Ej. Leche Gloria 400 g"
+              icono="tag"
+              valor={nombre}
+              alCambiar={alCambiar(setNombre, setEstadoNombre)}
+              estado={estadoNombre}
+              maxLength={LIMITES.nombreMaximo}
+              autoCapitalize="sentences"
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => refPrecio.current?.focus()}
+            />
+            <CampoTexto
+              refInput={refPrecio}
+              etiqueta="Precio unitario (S/)"
+              placeholder="0.00"
+              icono="banknote"
+              valor={precio}
+              alCambiar={alCambiar(setPrecio, setEstadoPrecio)}
+              estado={estadoPrecio}
+              maxLength={LIMITES.precioCaracteres}
+              keyboardType="decimal-pad"
+              returnKeyType="done"
+            />
 
-          <View style={estilos.bloqueCantidad}>
-            <Text style={estilos.etiqueta}>Cantidad</Text>
-            <View style={estilos.filaCantidad}>
-              <SelectorCantidad valor={cantidad} alCambiar={alCambiar(setCantidad)} />
-              <View style={estilos.subtotal}>
-                <Text style={estilos.textoSubtotal}>Subtotal</Text>
-                <Text style={[estilos.montoSubtotal, !precioValido && estilos.montoVacio]}>
-                  {formatearMonto(subtotal)}
-                </Text>
+            <View style={estilos.bloqueCantidad}>
+              <Text style={estilos.etiqueta}>Cantidad</Text>
+              <View style={estilos.filaCantidad}>
+                <SelectorCantidad valor={cantidad} alCambiar={alCambiar(setCantidad)} />
+                <View style={estilos.subtotal}>
+                  <Text style={estilos.textoSubtotal}>Subtotal</Text>
+                  <Text style={[estilos.montoSubtotal, !precioValido && estilos.montoVacio]}>
+                    {formatearMonto(subtotal)}
+                  </Text>
+                </View>
               </View>
             </View>
           </View>
-        </View>
 
-        {/* 4. Botón principal. */}
-        <BotonPrimario
-          texto={modoEditar ? 'Guardar cambios' : 'Agregar producto'}
-          alPresionar={guardar}
-          deshabilitado={!valido}
-          cargando={guardando}
-        />
+          <BotonPrimario
+            texto={modoEditar ? 'Guardar' : 'Añadir'}
+            alPresionar={intentarGuardar}
+            deshabilitado={!valido}
+            cargando={guardando}
+            sombra={sombras.acentoSutil}
+            style={estilos.botonGuardar}
+          />
 
-        {/* 5. Mensaje inferior: una sola línea, siempre presente, con icono si es error o IA. */}
-        <View style={estilos.filaMensaje}>
-          {ICONO_MENSAJE[mensaje.tipo] ? (
-            <Icono nombre={ICONO_MENSAJE[mensaje.tipo]} tamano={16} color={COLOR_MENSAJE[mensaje.tipo]} />
+          {mensaje ? (
+            <View style={estilos.filaMensaje}>
+              {ICONO_MENSAJE[mensaje.tipo] ? (
+                <Icono nombre={ICONO_MENSAJE[mensaje.tipo]} tamano={16} color={obtenerColorMensaje(mensaje.tipo, colores)} />
+              ) : null}
+              <Text style={[estilos.mensaje, { color: obtenerColorMensaje(mensaje.tipo, colores) }]} numberOfLines={1}>
+                {mensaje.texto}
+              </Text>
+            </View>
           ) : null}
-          <Text style={[estilos.mensaje, { color: COLOR_MENSAJE[mensaje.tipo] }]} numberOfLines={1}>
-            {mensaje.texto}
-          </Text>
-        </View>
+        </ScrollView>
       </View>
+
+      <DialogoConfirmacion
+        visible={Boolean(avisoLimite)}
+        tipo="peligro"
+        icono="triangle-alert"
+        titulo="Superarás tu límite"
+        mensaje={
+          avisoLimite
+            ? `Con este producto excederás tu límite de ${formatearMonto(limiteGasto)} por ${formatearMonto(avisoLimite.exceso)}. ¿Deseas ignorarlo y continuar?`
+            : ''
+        }
+        resumen={avisoLimite ? { detalle: 'Nuevo total', monto: formatearMonto(avisoLimite.nuevoTotal) } : null}
+        textoCancelar="Volver"
+        textoConfirmar={modoEditar ? 'Guardar igual' : 'Agregar igual'}
+        cargando={guardando}
+        alCancelar={() => setAvisoLimite(null)}
+        alConfirmar={guardar}
+      />
     </FondoDesenfocado>
   );
 }
 
-const estilos = StyleSheet.create({
+const crearEstilos = (colores) => StyleSheet.create({
   hoja: {
-    gap: espaciado.entreCampos,
+    maxHeight: '100%',
     paddingTop: espaciado.md,
-    paddingHorizontal: espaciado.margenLateral,
     borderTopLeftRadius: radios.dialogo,
     borderTopRightRadius: radios.dialogo,
     backgroundColor: colores.fondo,
@@ -213,6 +307,7 @@ const estilos = StyleSheet.create({
     alignSelf: 'center',
     width: 40,
     height: 5,
+    marginBottom: espaciado.entreCampos,
     borderRadius: 3,
     backgroundColor: colores.borde,
   },
@@ -220,6 +315,15 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: espaciado.md,
+    paddingHorizontal: espaciado.margenLateral,
+    paddingBottom: espaciado.entreCampos,
+  },
+  scroll: {
+    flexGrow: 0,
+  },
+  cuerpo: {
+    gap: espaciado.entreCampos,
+    paddingHorizontal: espaciado.margenLateral,
   },
   titulo: {
     flex: 1,
@@ -260,9 +364,13 @@ const estilos = StyleSheet.create({
     ...tipografia.h2,
     color: colores.texto,
   },
-  // Sin precio válido el subtotal (S/ 0.00) se ve gris, como en el Figma.
   montoVacio: {
     color: colores.placeholder,
+  },
+  botonGuardar: {
+    alignSelf: 'center',
+    minWidth: 176,
+    paddingHorizontal: 36,
   },
   filaMensaje: {
     flexDirection: 'row',

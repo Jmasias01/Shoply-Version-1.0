@@ -1,18 +1,16 @@
-// Pantalla «Crear cuenta»: nombre de usuario, correo y contraseña.
-// Se abre desde el enlace «Regístrate» de Iniciar sesión. El nombre de usuario
-// viaja en los metadatos del registro y el trigger de la base lo copia a `profiles`.
-
 import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import BotonAtras from '../../components/BotonAtras';
 import CampoTexto from '../../components/CampoTexto';
 import DisenoAuth from '../../components/DisenoAuth';
 import { useAuth } from '../../context/AuthContext';
-import { validarContrasena, validarCorreo, validarNombreUsuario } from '../../utils/validaciones';
-import { colores, espaciado, tipografia } from '../../theme';
+import { useEstilos } from '../../context/ThemeContext';
+import { LIMITES, validarContrasena, validarCorreo, validarNombreUsuario } from '../../utils/validaciones';
+import { espaciado, tipografia } from '../../theme';
 
 export default function CrearCuenta({ navigation }) {
   const { registrarse } = useAuth();
+  const estilos = useEstilos(crearEstilos);
 
   const [nombreUsuario, setNombreUsuario] = useState('');
   const [correo, setCorreo] = useState('');
@@ -20,7 +18,6 @@ export default function CrearCuenta({ navigation }) {
   const [errores, setErrores] = useState({});
   const [cargando, setCargando] = useState(false);
 
-  // Al escribir en un campo se borra solo el error de ese campo.
   function cambiarCampo(campo, setValor) {
     return (texto) => {
       setValor(texto);
@@ -44,15 +41,11 @@ export default function CrearCuenta({ navigation }) {
     setCargando(false);
 
     if (error) {
-      // «Ya existe una cuenta con este correo» se entiende mejor bajo el correo;
-      // el resto (sin conexión, etc.) va bajo la contraseña, junto al botón.
       const campo = error.includes('correo') ? 'correo' : 'contrasena';
       setErrores({ [campo]: error });
       return;
     }
 
-    // Si Supabase tiene activado «Confirm email», no llega sesión hasta confirmar.
-    // Si está desactivado, AuthContext recibe la sesión y la app entra directo a Inicio.
     if (!sesion) {
       Alert.alert('Revisa tu correo', 'Te enviamos un enlace para confirmar tu cuenta.');
       navigation.goBack();
@@ -79,21 +72,23 @@ export default function CrearCuenta({ navigation }) {
         <View style={estilos.formulario}>
           <CampoTexto
             etiqueta="Nombre de usuario"
-            placeholder="Ej. Jhon"
+            placeholder="Ingresa un usuario"
             icono="user"
             valor={nombreUsuario}
             alCambiar={cambiarCampo('nombreUsuario', setNombreUsuario)}
             error={errores.nombreUsuario}
+            maxLength={LIMITES.usuarioMaximo}
             autoCapitalize="words"
             autoComplete="name"
           />
           <CampoTexto
             etiqueta="Correo electrónico"
-            placeholder="tucorreo@ejemplo.com"
+            placeholder="Ingresa un correo"
             icono="mail"
             valor={correo}
             alCambiar={cambiarCampo('correo', setCorreo)}
             error={errores.correo}
+            maxLength={LIMITES.correoMaximo}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
@@ -108,6 +103,7 @@ export default function CrearCuenta({ navigation }) {
             valor={contrasena}
             alCambiar={cambiarCampo('contrasena', setContrasena)}
             error={errores.contrasena}
+            maxLength={LIMITES.contrasenaMaxima}
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
@@ -119,22 +115,23 @@ export default function CrearCuenta({ navigation }) {
   );
 }
 
-const estilos = StyleSheet.create({
-  superior: {
-    gap: 28,
-  },
-  textos: {
-    gap: espaciado.sm,
-  },
-  titulo: {
-    ...tipografia.h1,
-    color: colores.texto,
-  },
-  subtitulo: {
-    ...tipografia.cuerpo,
-    color: colores.textoSecundario,
-  },
-  formulario: {
-    gap: espaciado.entreCampos,
-  },
-});
+const crearEstilos = (colores) =>
+  StyleSheet.create({
+    superior: {
+      gap: 28,
+    },
+    textos: {
+      gap: espaciado.sm,
+    },
+    titulo: {
+      ...tipografia.h1,
+      color: colores.texto,
+    },
+    subtitulo: {
+      ...tipografia.cuerpo,
+      color: colores.textoSecundario,
+    },
+    formulario: {
+      gap: espaciado.entreCampos,
+    },
+  });

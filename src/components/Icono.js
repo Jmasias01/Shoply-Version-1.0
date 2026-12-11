@@ -1,80 +1,98 @@
-// Componente único de iconos de la app.
-// Envuelve Lucide con el tamaño (20 px) y el trazo (1.8) del Figma.
-// Toda la app usa <Icono nombre="..." />; si algún día se cambia de librería,
-// solo hay que tocar este archivo.
-
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   Banknote,
   Camera,
+  ChartColumn,
   Check,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   CircleAlert,
   Ellipsis,
   Eye,
   EyeOff,
   History,
   House,
+  Lightbulb,
+  LightbulbOff,
   Lock,
   LogOut,
   Mail,
+  Mic,
   Minus,
   Pencil,
   Plus,
   RefreshCw,
+  ScanBarcode,
   Settings,
   ShoppingBag,
   Sparkles,
+  Square,
   Store,
   Tag,
   Trash2,
+  TriangleAlert,
   User,
+  Wallet,
   WifiOff,
   X,
   Zap,
 } from 'lucide-react-native';
-import { colores, medidas } from '../theme';
+import { useTema } from '../context/ThemeContext';
+import { medidas } from '../theme';
 
-// Relaciona el nombre que usamos en la app con el icono de Lucide.
-// Los nombres son los mismos de la hoja «Componentes» del Figma.
 const ICONOS = {
   'alert-circle': CircleAlert,
+  'arrow-down': ArrowDown,
   'arrow-right': ArrowRight,
+  'arrow-up': ArrowUp,
   banknote: Banknote,
   camera: Camera,
+  'chart-column': ChartColumn,
   check: Check,
+  'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
+  'chevron-up': ChevronUp,
   ellipsis: Ellipsis,
   eye: Eye,
   'eye-off': EyeOff,
   history: History,
   house: House,
+  lightbulb: Lightbulb,
+  'lightbulb-off': LightbulbOff,
   lock: Lock,
   'log-out': LogOut,
   mail: Mail,
+  mic: Mic,
   minus: Minus,
   pencil: Pencil,
   plus: Plus,
   'refresh-cw': RefreshCw,
+  'scan-barcode': ScanBarcode,
   settings: Settings,
   'shopping-bag': ShoppingBag,
   sparkles: Sparkles,
+  square: Square,
   store: Store,
   tag: Tag,
   trash: Trash2,
+  'triangle-alert': TriangleAlert,
   user: User,
+  wallet: Wallet,
   'wifi-off': WifiOff,
   x: X,
   zap: Zap,
 };
 
-export default function Icono({ nombre, color = colores.texto, tamano = medidas.icono }) {
+export default function Icono({ nombre, color, tamano = medidas.icono }) {
+  const { colores } = useTema();
   const ComponenteIcono = ICONOS[nombre];
 
-  // Si se pide un nombre que no existe, no rompemos la pantalla: no se dibuja nada.
   if (!ComponenteIcono) {
     return null;
   }
 
-  return <ComponenteIcono size={tamano} color={color} strokeWidth={medidas.trazoIcono} />;
+  return <ComponenteIcono size={tamano} color={color ?? colores.texto} strokeWidth={medidas.trazoIcono} />;
 }

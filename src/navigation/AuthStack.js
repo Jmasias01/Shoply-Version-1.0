@@ -1,6 +1,3 @@
-// Pila de autenticación: Iniciar sesión y Crear cuenta.
-// RootNavigator la muestra cuando no hay sesión iniciada.
-
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import IniciarSesion from '../screens/auth/IniciarSesion';
 import CrearCuenta from '../screens/auth/CrearCuenta';

@@ -1,13 +1,12 @@
-// Selector de cantidad con botones (−) y (+), de 1 a 99.
-// Se usa en el formulario de producto (agregar y editar).
-// El (−) se ve deshabilitado en 1 y el (+) en 99, según las reglas de negocio.
-
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Icono from './Icono';
+import { useEstilos, useTema } from '../context/ThemeContext';
 import { LIMITES } from '../utils/validaciones';
-import { colores, tipografia } from '../theme';
+import { tipografia } from '../theme';
 
 export default function SelectorCantidad({ valor, alCambiar }) {
+  const { colores } = useTema();
+  const estilos = useEstilos(crearEstilos);
   const puedeRestar = valor > LIMITES.cantidadMinima;
   const puedeSumar = valor < LIMITES.cantidadMaxima;
 
@@ -36,38 +35,39 @@ export default function SelectorCantidad({ valor, alCambiar }) {
   );
 }
 
-const estilos = StyleSheet.create({
-  contenedor: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    padding: 4,
-    borderRadius: 26,
-    borderWidth: 1,
-    borderColor: colores.borde,
-    backgroundColor: colores.superficie,
-  },
-  boton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  botonRestar: {
-    backgroundColor: colores.fondo,
-  },
-  botonSumar: {
-    backgroundColor: colores.acento,
-  },
-  botonSumarDeshabilitado: {
-    backgroundColor: colores.acentoDeshabilitado,
-  },
-  valor: {
-    ...tipografia.h2,
-    color: colores.texto,
-    width: 52,
-    textAlign: 'center',
-  },
-});
+const crearEstilos = (colores) =>
+  StyleSheet.create({
+    contenedor: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: 4,
+      padding: 4,
+      borderRadius: 26,
+      borderWidth: 1,
+      borderColor: colores.borde,
+      backgroundColor: colores.superficie,
+    },
+    boton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    botonRestar: {
+      backgroundColor: colores.fondo,
+    },
+    botonSumar: {
+      backgroundColor: colores.acento,
+    },
+    botonSumarDeshabilitado: {
+      backgroundColor: colores.acentoDeshabilitado,
+    },
+    valor: {
+      ...tipografia.h2,
+      color: colores.texto,
+      width: 52,
+      textAlign: 'center',
+    },
+  });
